@@ -20,6 +20,8 @@ def main() -> int:
         reload=settings.APP_ENV in ("staging", "local"),
         server_header=False,
         date_header=False,
+        # nginx keeps idle connections open for an hour, and has to close them before this does.
+        timeout_keep_alive=2 * 60 * 60,
     )
 
     return 0
