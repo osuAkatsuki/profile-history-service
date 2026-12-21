@@ -20,6 +20,11 @@ class PartialUser(TypedDict):
     country: str
 
 
+class ModeStats(TypedDict):
+    pp: int
+    latest_pp_awarded: int
+
+
 redis: aioredis.Redis
 db: database.Database
 
@@ -62,28 +67,20 @@ async def fetch_c_rank(user_id: int, mode: int, country: str) -> int:
     return current_rank
 
 
-async def fetch_pp(
-    user_id: int,
-    mode: int,
-) -> int:
-    params = {
-        "user_id": user_id,
-        "mode": mode,
-    }
-    current_pp: int = await db.fetch_val(
+async def fetch_stats(user_id: int) -> dict[int, ModeStats]:
+    """Returns the player's pp and the time of their last pp gain, for every mode."""
+    rows = await db.fetch_all(
         """
-        SELECT `pp`
+        SELECT `mode`, `pp`, `latest_pp_awarded`
         FROM `user_stats`
         WHERE `user_id` = :user_id
-        AND `mode` = :mode
         """,
-        params,
+        {"user_id": user_id},
     )
-
-    if current_pp is None:
-        current_pp = 0
-
-    return current_pp
+    return {
+        row["mode"]: {"pp": row["pp"], "latest_pp_awarded": row["latest_pp_awarded"]}
+        for row in rows
+    }
 
 
 async def gather_profile_history(user: PartialUser) -> None:
@@ -91,18 +88,11 @@ async def gather_profile_history(user: PartialUser) -> None:
     privileges = user["privileges"]
 
     start_time = int(time.time())
+    stats_by_mode = await fetch_stats(user_id)
 
     for mode in (0, 1, 2, 3, 4, 5, 6, 8):
-        latest_pp_awarded: int = await db.fetch_val(
-            """
-            SELECT `latest_pp_awarded`
-            FROM `user_stats`
-            WHERE `user_id` = :user_id
-            AND `mode` = :mode
-            """,
-            {"user_id": user_id, "mode": mode},
-        )
-        inactive_days = (start_time - latest_pp_awarded) / 60 / 60 / 24
+        stats = stats_by_mode[mode]
+        inactive_days = (start_time - stats["latest_pp_awarded"]) / 60 / 60 / 24
 
         if inactive_days > 60 or not privileges & 1:
             ranks = await db.fetch_one(
@@ -112,6 +102,7 @@ async def gather_profile_history(user: PartialUser) -> None:
                 WHERE `user_id` = :user_id
                 AND `mode` = :mode
                 ORDER BY `captured_at` DESC
+                LIMIT 1
                 """,
                 {"user_id": user_id, "mode": mode},
             )
@@ -123,7 +114,7 @@ async def gather_profile_history(user: PartialUser) -> None:
             user_rank = await fetch_rank(user_id, mode)
             country_rank = await fetch_c_rank(user_id, mode, user["country"])
 
-        pp_val = await fetch_pp(user_id, mode)
+        pp_val = stats["pp"]
         captured_at = datetime.datetime.now()
 
         if not user_rank and not pp_val:
