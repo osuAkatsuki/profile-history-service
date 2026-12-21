@@ -6,16 +6,29 @@ from app.common.context import Context
 from app.models.pp import PPCapture
 from app.models.pp import PPHistory
 from app.repositories.pp import PPRepo
+from app.usecases import history
 
 
 async def fetch_many(
     ctx: Context,
     user_id: int,
     mode: int,
-    limit: int = 89,  # one will be added in api.
+    days: int | None,
 ) -> PPHistory:
-    r_repo = PPRepo(ctx)
-    resp = await r_repo.fetch_many(user_id, mode, limit)
+    """
+    Returns the records of some days, or, without days, the last 89 of them. One from now is added in the api.
+    """
+    repo = PPRepo(ctx)
+    if days is None:
+        resp = await repo.fetch_many(user_id, mode)
+    else:
+        records = await repo.fetch_last_days(
+            user_id,
+            mode,
+            days,
+            limit=days * history.RECORDS_PER_DAY_AT_MOST,
+        )
+        resp = history.of_days(records, days)
 
     resp = resp[::-1]  # swap it so its in right order.
 
