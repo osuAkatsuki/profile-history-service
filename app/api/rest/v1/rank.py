@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Query
 from fastapi import Response
 
 from app.api.rest.context import RequestContext
@@ -10,6 +11,7 @@ from app.common.errors import ServiceError
 from app.common.responses import Success
 from app.models.rank import RankHistory
 from app.models.rank import RankPeak
+from app.usecases import history
 from app.usecases import rank
 from app.usecases import user
 from app.usecases import validation
@@ -21,9 +23,15 @@ router = APIRouter()
 async def get_profile_rank_history(
     user_id: int,
     mode: int,
+    days: int | None = Query(
+        default=None,
+        ge=1,
+        le=history.MAX_DAYS,
+        description="How many days back. Over 90, there's one record a week. Without it, it's the last 90 records.",
+    ),
     ctx: RequestContext = Depends(),
 ) -> Response:
-    data = await rank.fetch_many(ctx, user_id, mode)
+    data = await rank.fetch_many(ctx, user_id, mode, days)
     user_data = await user.fetch_one(ctx, user_id, mode)
 
     if isinstance(user_data, ServiceError):

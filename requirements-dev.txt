@@ -1,6 +1,7 @@
 add-trailing-comma
 black
 mypy
+pytest
 pyupgrade
 reorder-python-imports
 types-PyYAML

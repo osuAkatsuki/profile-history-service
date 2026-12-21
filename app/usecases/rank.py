@@ -8,6 +8,7 @@ from app.models.rank import RankCapture
 from app.models.rank import RankHistory
 from app.models.rank import RankPeak
 from app.repositories.rank import RanksRepo
+from app.usecases import history
 
 mode_map = {
     0: ("leaderboard", "std"),
@@ -45,10 +46,22 @@ async def fetch_many(
     ctx: Context,
     user_id: int,
     mode: int,
-    limit: int = 89,  # one will be added in api.
+    days: int | None,
 ) -> RankHistory:
-    r_repo = RanksRepo(ctx)
-    resp = await r_repo.fetch_many(user_id, mode, limit)
+    """
+    Returns the records of some days, or, without days, the last 89 of them. One from now is added in the api.
+    """
+    repo = RanksRepo(ctx)
+    if days is None:
+        resp = await repo.fetch_many(user_id, mode)
+    else:
+        records = await repo.fetch_last_days(
+            user_id,
+            mode,
+            days,
+            limit=days * history.RECORDS_PER_DAY_AT_MOST,
+        )
+        resp = history.of_days(records, days)
 
     resp = resp[::-1]  # swap it so its in right order.
 
