@@ -1,6 +1,5 @@
 aioredis
 databases[asyncmy]
-ddtrace
 fastapi[all]
 httpx
 orjson
@@ -8,6 +7,5 @@ pre-commit
 python-dotenv
 python-json-logger
 python-multipart
-structlog
 uvicorn
 uvloop
